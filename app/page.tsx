@@ -2,15 +2,12 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { ChangeEvent } from "react";
-
 import {
-  AudioLines, ChevronDown, CircleUserRound, Compass, Disc3, Heart,
-  Home, Library, ListMusic, LogIn, MoreHorizontal, Music2, Pause,
-  Play, Plus, Search, SkipBack, SkipForward, Volume2, VolumeX,
-  Upload, X
+  AudioLines, ChevronDown, CircleUserRound, Compass, Heart,
+  Home, Library, ListMusic, LogIn, MoreHorizontal, Music2,
+  Pause, Play, Plus, Search, SkipBack, SkipForward,
+  Volume2, VolumeX, Upload, X
 } from "lucide-react";
-
 import { createSupabaseBrowserClient } from "@/lib/supabase";
 
 type Track = {
@@ -24,49 +21,37 @@ type Track = {
   duration?: string;
 };
 
+type YouTubeItem = {
+  id?: string;
+  videoId?: string;
+  title: string;
+  artist?: string;
+  album?: string;
+  cover?: string;
+};
+
 const playlists = [
-  {
-    name: "Late night thoughts",
-    color: "linear-gradient(135deg,#57446f,#191322)",
-    subtitle: "A little space to breathe"
-  },
-  {
-    name: "Focus mode",
-    color: "linear-gradient(135deg,#285d55,#101d1a)",
-    subtitle: "Lock in and get it done"
-  },
-  {
-    name: "On repeat",
-    color: "linear-gradient(135deg,#805238,#21160f)",
-    subtitle: "Your current favorites"
-  },
-  {
-    name: "Good energy",
-    color: "linear-gradient(135deg,#8a7440,#28200f)",
-    subtitle: "A brighter kind of day"
-  }
+  { name: "Late night thoughts", color: "linear-gradient(135deg,#57446f,#191322)", subtitle: "A little space to breathe" },
+  { name: "Focus mode", color: "linear-gradient(135deg,#285d55,#101d1a)", subtitle: "Lock in and get it done" },
+  { name: "On repeat", color: "linear-gradient(135deg,#805238,#21160f)", subtitle: "Your current favorites" },
+  { name: "Good energy", color: "linear-gradient(135deg,#8a7440,#28200f)", subtitle: "A brighter kind of day" }
 ];
 
 export default function HomePage() {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const iframeRef = useRef<HTMLIFrameElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  // Start with an empty music library
   const [tracks, setTracks] = useState<Track[]>([]);
-  const [youtubeResults, setYoutubeResults] = useState<Track[]>([]);
+  const [suggestedTracks, setSuggestedTracks] = useState<Track[]>([]);
   const [current, setCurrent] = useState<Track | null>(null);
-
   const [playing, setPlaying] = useState(false);
   const [query, setQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<Track[]>([]);
   const [searching, setSearching] = useState(false);
-  const [searchError, setSearchError] = useState("");
-
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
   const [volume, setVolume] = useState(0.75);
   const [muted, setMuted] = useState(false);
-
   const [liked, setLiked] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -74,7 +59,6 @@ export default function HomePage() {
 
   const supabase = useMemo(() => createSupabaseBrowserClient(), []);
 
-  // Google authentication
   useEffect(() => {
     if (!supabase) return;
 
@@ -91,184 +75,181 @@ export default function HomePage() {
     return () => listener.subscription.unsubscribe();
   }, [supabase]);
 
-  // YouTube search
   useEffect(() => {
-    const search = query.trim();
+    if (!notice) return;
+    const timer = window.setTimeout(() => setNotice(""), 3600);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
 
-    if (search.length < 2) {
-      setYoutubeResults([]);
-      setSearching(false);
-      setSearchError("");
-      return;
-    }
-
-    const controller = new AbortController();
-
-    const timer = window.setTimeout(async () => {
-      setSearching(true);
-      setSearchError("");
-
+  useEffect(() => {
+    async function loadSuggestions() {
       try {
         const response = await fetch(
-          `/api/youtube-search?q=${encodeURIComponent(search)}`,
-          { signal: controller.signal }
+          "/api/youtube-search?q=popular%20music%202026"
         );
 
         const data = await response.json();
 
         if (!response.ok) {
-          throw new Error(data.error || "YouTube search failed.");
+          throw new Error("Could not load suggested music.");
         }
 
-        const results: Track[] = (data.items || []).map(
-          (item: Track) => ({
-            id: item.videoId || item.id,
-            videoId: item.videoId || item.id,
+        const items: YouTubeItem[] = data.items || [];
+
+        const suggestions = items.slice(0, 8).map((item) => {
+          const videoId = item.videoId || item.id || "";
+
+          return {
+            id: videoId,
+            videoId,
             title: item.title,
-            artist: item.artist,
-            album: "YouTube",
-            cover: item.cover
-          })
-        );
+            artist: item.artist || "YouTube",
+            album: "Suggested for you",
+            cover:
+              item.cover ||
+              `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+          };
+        }).filter((track) => track.videoId);
 
-        setYoutubeResults(results);
-      } catch (error) {
-        if (error instanceof Error && error.name === "AbortError") {
-          return;
-        }
-
-        setYoutubeResults([]);
-        setSearchError(
-          error instanceof Error ? error.message : "Search failed."
-        );
-      } finally {
-        if (!controller.signal.aborted) {
-          setSearching(false);
-        }
+        setSuggestedTracks(suggestions);
+      } catch {
+        setSuggestedTracks([]);
       }
-    }, 400);
+    }
+
+    loadSuggestions();
+  }, []);
+
+  useEffect(() => {
+    if (!query.trim()) {
+      setSearchResults([]);
+      setSearching(false);
+      return;
+    }
+
+    let active = true;
+
+    const timer = window.setTimeout(async () => {
+      setSearching(true);
+
+      try {
+        const response = await fetch(
+          `/api/youtube-search?q=${encodeURIComponent(query)}`
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error("Search failed.");
+        }
+
+        const items: YouTubeItem[] = data.items || [];
+
+        const results = items.map((item) => {
+          const videoId = item.videoId || item.id || "";
+
+          return {
+            id: videoId,
+            videoId,
+            title: item.title,
+            artist: item.artist || "YouTube",
+            album: item.album || "YouTube Music",
+            cover:
+              item.cover ||
+              `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+          };
+        }).filter((track) => track.videoId);
+
+        if (active) setSearchResults(results);
+      } catch {
+        if (active) {
+          setSearchResults([]);
+          setNotice("Unable to search right now. Please try again.");
+        }
+      } finally {
+        if (active) setSearching(false);
+      }
+    }, 450);
 
     return () => {
+      active = false;
       window.clearTimeout(timer);
-      controller.abort();
     };
   }, [query]);
 
-  // Audio volume
   useEffect(() => {
-    if (audioRef.current) {
-      audioRef.current.volume = muted ? 0 : volume;
-    }
+    const audio = audioRef.current;
+    if (!audio) return;
+    audio.volume = muted ? 0 : volume;
   }, [volume, muted]);
 
-  // Notifications
-  useEffect(() => {
-    if (!notice) return;
-
-    const timer = window.setTimeout(() => setNotice(""), 3600);
-
-    return () => window.clearTimeout(timer);
-  }, [notice]);
-
-  const localResults = tracks.filter((track) =>
-    `${track.title} ${track.artist} ${track.album}`
-      .toLowerCase()
-      .includes(query.trim().toLowerCase())
-  );
-
-  const filtered = query.trim()
-    ? [...youtubeResults, ...localResults]
+  const displayedTracks = query.trim()
+    ? searchResults
     : tracks;
 
-  // Play or pause current track
-  async function togglePlayback() {
-    if (!current) return;
+  const filtered = displayedTracks.filter((track) =>
+    `${track.title} ${track.artist} ${track.album}`
+      .toLowerCase()
+      .includes(query.toLowerCase())
+  );
+
+  async function playTrack(track: Track) {
+    setCurrent(track);
+    setProgress(0);
+    setDuration(0);
+    setPlaying(true);
+
+    if (track.src) {
+      window.setTimeout(async () => {
+        try {
+          await audioRef.current?.play();
+        } catch {
+          setPlaying(false);
+          setNotice("This audio file could not be played.");
+        }
+      }, 100);
+    }
+  }
+
+  function togglePlayback() {
+    if (!current) {
+      setNotice("Choose a song first.");
+      return;
+    }
 
     if (current.videoId) {
-      const command = playing ? "pauseVideo" : "playVideo";
-
-      iframeRef.current?.contentWindow?.postMessage(
-        JSON.stringify({
-          event: "command",
-          func: command,
-          args: []
-        }),
-        "*"
-      );
-
-      setPlaying(!playing);
+      setPlaying((value) => !value);
       return;
     }
 
     const audio = audioRef.current;
-
     if (!audio) return;
 
     if (playing) {
       audio.pause();
       setPlaying(false);
     } else {
-      try {
-        await audio.play();
-        setPlaying(true);
-      } catch {
-        setNotice("Unable to play this audio source.");
-      }
+      audio.play()
+        .then(() => setPlaying(true))
+        .catch(() => setNotice("Unable to play this audio file."));
     }
   }
 
-  // Select a track
-  async function playTrack(track: Track) {
-    if (!track) return;
-
-    setCurrent(track);
-    setProgress(0);
-    setDuration(0);
-
-    if (track.videoId) {
-      audioRef.current?.pause();
-      setPlaying(true);
-      return;
-    }
-
-    setPlaying(true);
-
-    window.setTimeout(async () => {
-      try {
-        await audioRef.current?.play();
-      } catch {
-        setPlaying(false);
-        setNotice("Unable to play this track.");
-      }
-    }, 100);
-  }
-
-  // Next or previous track
   function moveTrack(direction: number) {
-    const queue = filtered.length > 0 ? filtered : tracks;
+    const list = query.trim()
+      ? searchResults
+      : tracks;
 
-    if (queue.length === 0) {
-      setCurrent(null);
-      setPlaying(false);
-      return;
-    }
+    if (!list.length || !current) return;
 
-    const index = queue.findIndex(
-      (track) => track.id === current?.id
-    );
+    const index = list.findIndex((track) => track.id === current.id);
+    const next = (index + direction + list.length) % list.length;
 
-    const nextIndex =
-      index < 0
-        ? 0
-        : (index + direction + queue.length) % queue.length;
-
-    void playTrack(queue[nextIndex]);
+    void playTrack(list[next]);
   }
 
-  // Upload local audio
-  function onUpload(event: ChangeEvent<HTMLInputElement>) {
+  function onUpload(event: React.ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
-
     if (!file) return;
 
     if (!file.type.startsWith("audio/")) {
@@ -283,21 +264,18 @@ export default function HomePage() {
       title: file.name.replace(/\.[^/.]+$/, ""),
       artist: "Your uploads",
       album: "Local library",
-      cover:
-        "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500",
+      cover: "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500",
       src
     };
 
     setTracks((old) => [track, ...old]);
     void playTrack(track);
-
     event.target.value = "";
   }
 
-  // Google sign in
   async function signIn() {
     if (!supabase) {
-      setNotice("Google sign-in is not configured yet.");
+      setNotice("Google sign-in is not configured. Check your Supabase environment variables.");
       return;
     }
 
@@ -315,6 +293,14 @@ export default function HomePage() {
     await supabase?.auth.signOut();
     setUserEmail(null);
     setShowAccount(false);
+  }
+
+  function toggleLike(track: Track) {
+    setLiked((old) =>
+      old.includes(track.id)
+        ? old.filter((id) => id !== track.id)
+        : [...old, track.id]
+    );
   }
 
   function formatTime(value: number) {
@@ -339,11 +325,9 @@ export default function HomePage() {
           <a className="nav-item active" href="#">
             <Home size={20} /> Home
           </a>
-
-          <a className="nav-item" href="#library">
+          <a className="nav-item" href="#suggested">
             <Compass size={20} /> Discover
           </a>
-
           <a className="nav-item" href="#library">
             <Search size={20} /> Search
           </a>
@@ -353,7 +337,6 @@ export default function HomePage() {
           <span>
             <Library size={19} /> Your library
           </span>
-
           <button
             className="icon-button"
             aria-label="Upload music"
@@ -368,7 +351,6 @@ export default function HomePage() {
           <span>
             Add audio files from your device to build your own collection.
           </span>
-
           <button
             className="small-pill"
             onClick={() => fileRef.current?.click()}
@@ -378,27 +360,31 @@ export default function HomePage() {
         </div>
 
         <div className="side-playlists">
-          {playlists.map((p) => (
+          {playlists.map((playlist) => (
             <button
               className="side-playlist"
-              key={p.name}
+              key={playlist.name}
               onClick={() =>
-                setNotice(`${p.name} playlist is ready for your tracks.`)
+                setNotice(`${playlist.name} is ready for your music.`)
               }
             >
-              <span className="mini-cover" style={{ background: p.color }}>
+              <span
+                className="mini-cover"
+                style={{ background: playlist.color }}
+              >
                 <Music2 size={17} />
               </span>
-
               <span>
-                <b>{p.name}</b>
+                <b>{playlist.name}</b>
                 <small>Playlist · Soundify</small>
               </span>
             </button>
           ))}
         </div>
 
-        <div className="sidebar-foot">Your music. Your space.</div>
+        <div className="sidebar-foot">
+          Your music. Your space.
+        </div>
       </aside>
 
       <section className="main-panel">
@@ -410,16 +396,12 @@ export default function HomePage() {
 
           <div className="search-box">
             <Search size={18} />
-
             <input
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search songs, artists, albums..."
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="What do you want to play?"
             />
-
-            {searching && (
-              <span className="search-shortcut">Searching...</span>
-            )}
+            <span className="search-shortcut">⌘ K</span>
           </div>
 
           <div className="account-area">
@@ -429,7 +411,7 @@ export default function HomePage() {
 
             <button
               className="account-button"
-              onClick={() => setShowAccount((v) => !v)}
+              onClick={() => setShowAccount((value) => !value)}
             >
               <CircleUserRound size={18} />
               {userEmail ? userEmail.split("@")[0] : "Sign in"}
@@ -447,8 +429,8 @@ export default function HomePage() {
                   <>
                     <strong>Save your music space</strong>
                     <p>
-                      Sign in securely with Google. Soundify never asks
-                      for your Google password.
+                      Sign in securely with Google. Soundify never asks for
+                      your Google password.
                     </p>
                     <button onClick={signIn}>
                       <LogIn size={15} /> Continue with Google
@@ -487,64 +469,56 @@ export default function HomePage() {
             </div>
           </section>
 
-          <section className="section-block">
+          <section className="section-block" id="suggested">
             <div className="section-title">
               <div>
-                <p className="eyebrow">A GOOD PLACE TO START</p>
-                <h2>Made for your moment</h2>
+                <p className="eyebrow">DISCOVER SOMETHING NEW</p>
+                <h2>Suggested music</h2>
               </div>
-
-              <button
-                className="text-link"
-                onClick={() =>
-                  setNotice("Search for a song to start listening.")
-                }
-              >
-                See all
-              </button>
+              <span className="track-count">
+                {suggestedTracks.length} songs
+              </span>
             </div>
 
             <div className="mood-grid">
-              {playlists.map((p, i) => (
+              {suggestedTracks.map((track) => (
                 <button
                   className="mood-card"
-                  key={p.name}
-                  onClick={() =>
-                    setNotice(`Search for music to add to ${p.name}.`)
-                  }
+                  key={track.id}
+                  onClick={() => void playTrack(track)}
                 >
-                  <span className="mood-art" style={{ background: p.color }}>
-                    <Disc3 size={42} />
-                    <span>{["01", "02", "03", "04"][i]}</span>
+                  <span className="mood-art">
+                    <img src={track.cover} alt="" />
+                    <span className="suggested-play">
+                      <Play size={23} fill="currentColor" />
+                    </span>
                   </span>
-
-                  <b>{p.name}</b>
-                  <small>{p.subtitle}</small>
+                  <b>{track.title}</b>
+                  <small>{track.artist}</small>
                 </button>
               ))}
+
+              {suggestedTracks.length === 0 && (
+                <div className="empty-state">
+                  Loading suggested music...
+                </div>
+              )}
             </div>
           </section>
 
           <section className="section-block" id="library">
             <div className="section-title">
               <div>
-                <p className="eyebrow">
-                  {query ? "YOUTUBE AND YOUR LIBRARY" : "YOUR MUSIC COLLECTION"}
-                </p>
+                <p className="eyebrow">YOUR MUSIC COLLECTION</p>
                 <h2>{query ? "Search results" : "Your listening room"}</h2>
               </div>
-
               <span className="track-count">
-                {filtered.length} tracks
+                {query ? filtered.length : tracks.length} tracks
               </span>
             </div>
 
             {searching && (
               <p className="source-note">Searching YouTube...</p>
-            )}
-
-            {searchError && (
-              <p className="source-note">{searchError}</p>
             )}
 
             <div className="track-list">
@@ -561,11 +535,9 @@ export default function HomePage() {
                     aria-label={`Play ${track.title}`}
                     onClick={() => void playTrack(track)}
                   >
-                    {current?.id === track.id && playing ? (
-                      <AudioLines size={17} />
-                    ) : (
-                      <Play size={16} />
-                    )}
+                    {current?.id === track.id && playing
+                      ? <AudioLines size={17} />
+                      : <Play size={16} />}
                   </button>
 
                   <img
@@ -586,18 +558,14 @@ export default function HomePage() {
                       liked.includes(track.id) ? "liked" : ""
                     }`}
                     aria-label="Like track"
-                    onClick={() =>
-                      setLiked((old) =>
-                        old.includes(track.id)
-                          ? old.filter((x) => x !== track.id)
-                          : [...old, track.id]
-                      )
-                    }
+                    onClick={() => toggleLike(track)}
                   >
                     <Heart
                       size={17}
                       fill={
-                        liked.includes(track.id) ? "currentColor" : "none"
+                        liked.includes(track.id)
+                          ? "currentColor"
+                          : "none"
                       }
                     />
                   </button>
@@ -609,99 +577,90 @@ export default function HomePage() {
                   <button
                     className="more-button"
                     aria-label="More options"
-                    onClick={() =>
-                      setNotice("Track options are coming soon.")
-                    }
+                    onClick={() => setNotice("More track options coming soon.")}
                   >
                     <MoreHorizontal size={19} />
                   </button>
                 </div>
               ))}
 
-              {filtered.length === 0 && !searching && (
+              {filtered.length === 0 && (
                 <div className="empty-state">
-                  {searchError
-                    ? "Unable to load search results."
-                    : query
-                      ? "No songs found. Try another search."
-                      : "Your library is empty. Search for a song or upload your own audio."}
+                  {query
+                    ? "No songs found. Try another search."
+                    : "Your library is empty. Search for music or upload an audio file."}
                 </div>
               )}
             </div>
 
-            {current?.videoId && (
-              <div style={{ marginTop: 28 }}>
-                <p className="eyebrow" style={{ marginBottom: 12 }}>
-                  NOW PLAYING ON YOUTUBE
-                </p>
-
-                <iframe
-                  ref={iframeRef}
-                  key={current.videoId}
-                  width="100%"
-                  height="250"
-                  src={`https://www.youtube.com/embed/${current.videoId}?autoplay=1&controls=1&enablejsapi=1&rel=0`}
-                  title={current.title}
-                  allow="autoplay; encrypted-media; picture-in-picture; web-share"
-                  allowFullScreen
-                  style={{
-                    border: 0,
-                    borderRadius: 12,
-                    maxWidth: 720
-                  }}
-                />
-              </div>
-            )}
-
             <p className="source-note">
-              YouTube music is played through the official YouTube player.
-              Upload audio files you own or are licensed to play.
+              Search for your favorite music or add audio files from your device.
             </p>
           </section>
+
+          {current?.videoId && (
+            <section className="section-block youtube-player-section">
+              <div className="section-title">
+                <div>
+                  <p className="eyebrow">NOW PLAYING</p>
+                  <h2>{current.title}</h2>
+                </div>
+              </div>
+
+              <div className="youtube-frame">
+                <iframe
+                  key={current.videoId}
+                  src={`https://www.youtube.com/embed/${current.videoId}?autoplay=${playing ? 1 : 0}&rel=0`}
+                  title={current.title}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                  referrerPolicy="strict-origin-when-cross-origin"
+                  allowFullScreen
+                />
+              </div>
+              <p className="source-note">
+                Playback is provided by YouTube's official embedded player.
+              </p>
+            </section>
+          )}
         </div>
       </section>
 
       <footer className="player">
         <div className="now-playing">
-          <img
-            src={
-              current?.cover ||
-              "https://placehold.co/80x80?text=Music"
-            }
-            alt=""
-            className="now-cover"
-          />
-
-          <div>
-            <b>{current?.title || "Nothing playing"}</b>
-            <span>{current?.artist || "Choose a song to start"}</span>
-          </div>
-
-          <button
-            className={`like-button ${
-              current && liked.includes(current.id) ? "liked" : ""
-            }`}
-            aria-label="Like current track"
-            disabled={!current}
-            onClick={() => {
-              if (!current) return;
-
-              setLiked((old) =>
-                old.includes(current.id)
-                  ? old.filter((x) => x !== current.id)
-                  : [...old, current.id]
-              );
-            }}
-          >
-            <Heart
-              size={17}
-              fill={
-                current && liked.includes(current.id)
-                  ? "currentColor"
-                  : "none"
-              }
-            />
-          </button>
+          {current ? (
+            <>
+              <img
+                src={current.cover}
+                alt=""
+                className="now-cover"
+              />
+              <div>
+                <b>{current.title}</b>
+                <span>{current.artist}</span>
+              </div>
+              <button
+                className={`like-button ${
+                  liked.includes(current.id) ? "liked" : ""
+                }`}
+                aria-label="Like current track"
+                onClick={() => toggleLike(current)}
+              >
+                <Heart
+                  size={17}
+                  fill={
+                    liked.includes(current.id)
+                      ? "currentColor"
+                      : "none"
+                  }
+                />
+              </button>
+            </>
+          ) : (
+            <div>
+              <b>Nothing playing</b>
+              <span>Choose a song to get started</span>
+            </div>
+          )}
         </div>
 
         <div className="player-center">
@@ -716,14 +675,11 @@ export default function HomePage() {
             <button
               className="play-main"
               aria-label={playing ? "Pause" : "Play"}
-              disabled={!current}
-              onClick={() => void togglePlayback()}
+              onClick={togglePlayback}
             >
-              {playing ? (
-                <Pause size={19} fill="currentColor" />
-              ) : (
-                <Play size={19} fill="currentColor" />
-              )}
+              {playing
+                ? <Pause size={19} fill="currentColor" />
+                : <Play size={19} fill="currentColor" />}
             </button>
 
             <button
@@ -735,45 +691,34 @@ export default function HomePage() {
           </div>
 
           <div className="timeline">
-            {current?.videoId ? (
-              <span>YouTube player controls available above</span>
-            ) : (
-              <>
-                <span>{formatTime(progress)}</span>
-
-                <input
-                  aria-label="Track progress"
-                  type="range"
-                  min="0"
-                  max={duration || 1}
-                  value={Math.min(progress, duration || 1)}
-                  onChange={(e) => {
-                    if (audioRef.current) {
-                      audioRef.current.currentTime = Number(e.target.value);
-                    }
-                  }}
-                />
-
-                <span>{formatTime(duration)}</span>
-              </>
-            )}
+            <span>{formatTime(progress)}</span>
+            <input
+              aria-label="Track progress"
+              type="range"
+              min="0"
+              max={duration || 1}
+              value={Math.min(progress, duration || 1)}
+              onChange={(event) => {
+                if (audioRef.current) {
+                  audioRef.current.currentTime = Number(event.target.value);
+                }
+              }}
+              disabled={!current?.src}
+            />
+            <span>{formatTime(duration)}</span>
           </div>
         </div>
 
         <div className="player-extra">
           <ListMusic size={18} />
-
           <button
             aria-label="Mute"
-            onClick={() => setMuted((v) => !v)}
+            onClick={() => setMuted((value) => !value)}
           >
-            {muted || volume === 0 ? (
-              <VolumeX size={18} />
-            ) : (
-              <Volume2 size={18} />
-            )}
+            {muted || volume === 0
+              ? <VolumeX size={18} />
+              : <Volume2 size={18} />}
           </button>
-
           <input
             aria-label="Volume"
             type="range"
@@ -781,7 +726,7 @@ export default function HomePage() {
             max="1"
             step="0.01"
             value={volume}
-            onChange={(e) => setVolume(Number(e.target.value))}
+            onChange={(event) => setVolume(Number(event.target.value))}
           />
         </div>
       </footer>
@@ -789,17 +734,15 @@ export default function HomePage() {
       <audio
         ref={audioRef}
         src={current?.src}
-        onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
-        onLoadedMetadata={(e) =>
-          setDuration(e.currentTarget.duration || 0)
+        onTimeUpdate={(event) =>
+          setProgress(event.currentTarget.currentTime)
+        }
+        onLoadedMetadata={(event) =>
+          setDuration(event.currentTarget.duration || 0)
         }
         onEnded={() => moveTrack(1)}
-        onPlay={() => {
-          if (!current?.videoId) setPlaying(true);
-        }}
-        onPause={() => {
-          if (!current?.videoId) setPlaying(false);
-        }}
+        onPlay={() => setPlaying(true)}
+        onPause={() => setPlaying(false)}
       />
 
       <input
