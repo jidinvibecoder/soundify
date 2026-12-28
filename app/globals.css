@@ -1046,3 +1046,41 @@ audio {
     line-height: 1.5;
   }
 }
+
+
+/* Compact Suggested Music: exactly 4 cards in one row */
+.suggested-grid {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 10px !important;
+}
+
+.suggested-card {
+  padding: 8px !important;
+  gap: 7px !important;
+  min-width: 0;
+}
+
+.suggested-card img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  max-height: 135px;
+  object-fit: cover;
+}
+
+.suggested-card b,
+.suggested-title {
+  font-size: 11px !important;
+  line-height: 1.3;
+}
+
+.suggested-card small,
+.suggested-artist {
+  font-size: 9px !important;
+}
+
+@media (max-width: 650px) {
+  .suggested-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
