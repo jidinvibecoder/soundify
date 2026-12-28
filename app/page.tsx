@@ -81,43 +81,42 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  useEffect(() => {
-  async function loadSuggestions() {
-    try {
-      const response = await fetch(
-        "/api/youtube-search?q=most%20popular%20songs%202026"
-      );
 
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error("Could not load suggestions.");
-      }
-
-      const items: YouTubeItem[] = data.items || [];
-
-      const suggestions = items.slice(0, 4).map((item) => {
-        const videoId = item.videoId || item.id || "";
-
-        return {
-          id: videoId,
-          videoId,
-          title: item.title,
-          artist: item.artist || "YouTube",
-          album: "Most Popular",
-          cover:
-            item.cover ||
-            `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-        };
-      }).filter((track) => track.videoId);
-
-      setSuggestedTracks(suggestions);
-    } catch {
-      setSuggestedTracks([]);
-    }
-  }
-
-  loadSuggestions();
+useEffect(() => {
+  setSuggestedTracks([
+    {
+      id: "OzKMtW1P0QE",
+      videoId: "OzKMtW1P0QE",
+      title: "Ako ang Bagyo",
+      artist: "SHEAN",
+      album: "Official Music Video",
+      cover: "https://img.youtube.com/vi/OzKMtW1P0QE/hqdefault.jpg",
+    },
+    {
+      id: "9t3xxOAMh4Q",
+      videoId: "9t3xxOAMh4Q",
+      title: "'Cause You Have To",
+      artist: "LANY",
+      album: "Official Lyric Video",
+      cover: "https://img.youtube.com/vi/9t3xxOAMh4Q/hqdefault.jpg",
+    },
+    {
+      id: "8YDyhUh2xrU",
+      videoId: "8YDyhUh2xrU",
+      title: "All I Need to Hear",
+      artist: "The 1975",
+      album: "Official Video",
+      cover: "https://img.youtube.com/vi/8YDyhUh2xrU/hqdefault.jpg",
+    },
+    {
+      id: "TvnYmWpD_T8",
+      videoId: "TvnYmWpD_T8",
+      title: "Purple Rain",
+      artist: "Prince",
+      album: "Official Video",
+      cover: "https://img.youtube.com/vi/TvnYmWpD_T8/hqdefault.jpg",
+    },
+  ]);
 }, []);
 
   useEffect(() => {
