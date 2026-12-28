@@ -24,45 +24,6 @@ type Track = {
   duration?: string;
 };
 
-const starterTracks: Track[] = [
-  {
-    id: "demo-1",
-    title: "Acoustic Breeze",
-    artist: "Benjamin Tissot",
-    album: "Demo Sessions",
-    cover: "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=500",
-    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-1.mp3",
-    duration: "6:13"
-  },
-  {
-    id: "demo-2",
-    title: "Sunny",
-    artist: "Benjamin Tissot",
-    album: "Demo Sessions",
-    cover: "https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=500",
-    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-2.mp3",
-    duration: "7:02"
-  },
-  {
-    id: "demo-3",
-    title: "Creative Minds",
-    artist: "Benjamin Tissot",
-    album: "Demo Sessions",
-    cover: "https://images.unsplash.com/photo-1470225620780-dba8ba36b745?w=500",
-    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-3.mp3",
-    duration: "5:03"
-  },
-  {
-    id: "demo-4",
-    title: "Night Drive",
-    artist: "SoundHelix",
-    album: "Demo Sessions",
-    cover: "https://images.unsplash.com/photo-1519608487953-e999c86e7455?w=500",
-    src: "https://www.soundhelix.com/examples/mp3/SoundHelix-Song-4.mp3",
-    duration: "5:31"
-  }
-];
-
 const playlists = [
   {
     name: "Late night thoughts",
@@ -91,9 +52,10 @@ export default function HomePage() {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
-  const [tracks, setTracks] = useState<Track[]>(starterTracks);
+  // Start with an empty music library
+  const [tracks, setTracks] = useState<Track[]>([]);
   const [youtubeResults, setYoutubeResults] = useState<Track[]>([]);
-  const [current, setCurrent] = useState<Track>(starterTracks[0]);
+  const [current, setCurrent] = useState<Track | null>(null);
 
   const [playing, setPlaying] = useState(false);
   const [query, setQuery] = useState("");
@@ -129,7 +91,7 @@ export default function HomePage() {
     return () => listener.subscription.unsubscribe();
   }, [supabase]);
 
-  // Search YouTube when the search box changes
+  // YouTube search
   useEffect(() => {
     const search = query.trim();
 
@@ -165,7 +127,7 @@ export default function HomePage() {
             title: item.title,
             artist: item.artist,
             album: "YouTube",
-            cover: item.cover,
+            cover: item.cover
           })
         );
 
@@ -192,16 +154,14 @@ export default function HomePage() {
     };
   }, [query]);
 
-  // Volume control for local audio
+  // Audio volume
   useEffect(() => {
-    const audio = audioRef.current;
-
-    if (!audio) return;
-
-    audio.volume = muted ? 0 : volume;
+    if (audioRef.current) {
+      audioRef.current.volume = muted ? 0 : volume;
+    }
   }, [volume, muted]);
 
-  // Automatically dismiss notifications
+  // Notifications
   useEffect(() => {
     if (!notice) return;
 
@@ -210,7 +170,6 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-  // Combine YouTube results with local tracks
   const localResults = tracks.filter((track) =>
     `${track.title} ${track.artist} ${track.album}`
       .toLowerCase()
@@ -221,7 +180,10 @@ export default function HomePage() {
     ? [...youtubeResults, ...localResults]
     : tracks;
 
+  // Play or pause current track
   async function togglePlayback() {
+    if (!current) return;
+
     if (current.videoId) {
       const command = playing ? "pauseVideo" : "playVideo";
 
@@ -255,7 +217,10 @@ export default function HomePage() {
     }
   }
 
+  // Select a track
   async function playTrack(track: Track) {
+    if (!track) return;
+
     setCurrent(track);
     setProgress(0);
     setDuration(0);
@@ -278,11 +243,18 @@ export default function HomePage() {
     }, 100);
   }
 
+  // Next or previous track
   function moveTrack(direction: number) {
     const queue = filtered.length > 0 ? filtered : tracks;
 
+    if (queue.length === 0) {
+      setCurrent(null);
+      setPlaying(false);
+      return;
+    }
+
     const index = queue.findIndex(
-      (track) => track.id === current.id
+      (track) => track.id === current?.id
     );
 
     const nextIndex =
@@ -293,6 +265,7 @@ export default function HomePage() {
     void playTrack(queue[nextIndex]);
   }
 
+  // Upload local audio
   function onUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
 
@@ -310,7 +283,8 @@ export default function HomePage() {
       title: file.name.replace(/\.[^/.]+$/, ""),
       artist: "Your uploads",
       album: "Local library",
-      cover: "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500",
+      cover:
+        "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500",
       src
     };
 
@@ -320,6 +294,7 @@ export default function HomePage() {
     event.target.value = "";
   }
 
+  // Google sign in
   async function signIn() {
     if (!supabase) {
       setNotice("Google sign-in is not configured yet.");
@@ -522,7 +497,7 @@ export default function HomePage() {
               <button
                 className="text-link"
                 onClick={() =>
-                  setNotice("Explore your own library by adding audio files.")
+                  setNotice("Search for a song to start listening.")
                 }
               >
                 See all
@@ -534,7 +509,9 @@ export default function HomePage() {
                 <button
                   className="mood-card"
                   key={p.name}
-                  onClick={() => void playTrack(tracks[i % tracks.length])}
+                  onClick={() =>
+                    setNotice(`Search for music to add to ${p.name}.`)
+                  }
                 >
                   <span className="mood-art" style={{ background: p.color }}>
                     <Disc3 size={42} />
@@ -552,7 +529,7 @@ export default function HomePage() {
             <div className="section-title">
               <div>
                 <p className="eyebrow">
-                  {query ? "YOUTUBE AND YOUR LIBRARY" : "PICK UP WHEREVER"}
+                  {query ? "YOUTUBE AND YOUR LIBRARY" : "YOUR MUSIC COLLECTION"}
                 </p>
                 <h2>{query ? "Search results" : "Your listening room"}</h2>
               </div>
@@ -574,7 +551,7 @@ export default function HomePage() {
               {filtered.map((track) => (
                 <div
                   className={`track-row ${
-                    current.id === track.id ? "selected" : ""
+                    current?.id === track.id ? "selected" : ""
                   }`}
                   key={track.id}
                   onDoubleClick={() => void playTrack(track)}
@@ -584,7 +561,7 @@ export default function HomePage() {
                     aria-label={`Play ${track.title}`}
                     onClick={() => void playTrack(track)}
                   >
-                    {current.id === track.id && playing ? (
+                    {current?.id === track.id && playing ? (
                       <AudioLines size={17} />
                     ) : (
                       <Play size={16} />
@@ -647,12 +624,12 @@ export default function HomePage() {
                     ? "Unable to load search results."
                     : query
                       ? "No songs found. Try another search."
-                      : "Your library is empty. Upload some music."}
+                      : "Your library is empty. Search for a song or upload your own audio."}
                 </div>
               )}
             </div>
 
-            {current.videoId && (
+            {current?.videoId && (
               <div style={{ marginTop: 28 }}>
                 <p className="eyebrow" style={{ marginBottom: 12 }}>
                   NOW PLAYING ON YOUTUBE
@@ -678,7 +655,7 @@ export default function HomePage() {
 
             <p className="source-note">
               YouTube music is played through the official YouTube player.
-              Demo audio is provided for preview.
+              Upload audio files you own or are licensed to play.
             </p>
           </section>
         </div>
@@ -686,29 +663,43 @@ export default function HomePage() {
 
       <footer className="player">
         <div className="now-playing">
-          <img src={current.cover} alt="" className="now-cover" />
+          <img
+            src={
+              current?.cover ||
+              "https://placehold.co/80x80?text=Music"
+            }
+            alt=""
+            className="now-cover"
+          />
 
           <div>
-            <b>{current.title}</b>
-            <span>{current.artist}</span>
+            <b>{current?.title || "Nothing playing"}</b>
+            <span>{current?.artist || "Choose a song to start"}</span>
           </div>
 
           <button
             className={`like-button ${
-              liked.includes(current.id) ? "liked" : ""
+              current && liked.includes(current.id) ? "liked" : ""
             }`}
             aria-label="Like current track"
-            onClick={() =>
+            disabled={!current}
+            onClick={() => {
+              if (!current) return;
+
               setLiked((old) =>
                 old.includes(current.id)
                   ? old.filter((x) => x !== current.id)
                   : [...old, current.id]
-              )
-            }
+              );
+            }}
           >
             <Heart
               size={17}
-              fill={liked.includes(current.id) ? "currentColor" : "none"}
+              fill={
+                current && liked.includes(current.id)
+                  ? "currentColor"
+                  : "none"
+              }
             />
           </button>
         </div>
@@ -725,6 +716,7 @@ export default function HomePage() {
             <button
               className="play-main"
               aria-label={playing ? "Pause" : "Play"}
+              disabled={!current}
               onClick={() => void togglePlayback()}
             >
               {playing ? (
@@ -743,7 +735,7 @@ export default function HomePage() {
           </div>
 
           <div className="timeline">
-            {current.videoId ? (
+            {current?.videoId ? (
               <span>YouTube player controls available above</span>
             ) : (
               <>
@@ -796,17 +788,17 @@ export default function HomePage() {
 
       <audio
         ref={audioRef}
-        src={current.src}
+        src={current?.src}
         onTimeUpdate={(e) => setProgress(e.currentTarget.currentTime)}
         onLoadedMetadata={(e) =>
           setDuration(e.currentTarget.duration || 0)
         }
         onEnded={() => moveTrack(1)}
         onPlay={() => {
-          if (!current.videoId) setPlaying(true);
+          if (!current?.videoId) setPlaying(true);
         }}
         onPause={() => {
-          if (!current.videoId) setPlaying(false);
+          if (!current?.videoId) setPlaying(false);
         }}
       />
 
