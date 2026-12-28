@@ -82,43 +82,43 @@ export default function HomePage() {
   }, [notice]);
 
   useEffect(() => {
-    async function loadSuggestions() {
-      try {
-        const response = await fetch(
-          "/api/youtube-search?q=popular%20music%202026"
-        );
+  async function loadSuggestions() {
+    try {
+      const response = await fetch(
+        "/api/youtube-search?q=most%20popular%20songs%202026"
+      );
 
-        const data = await response.json();
+      const data = await response.json();
 
-        if (!response.ok) {
-          throw new Error("Could not load suggested music.");
-        }
-
-        const items: YouTubeItem[] = data.items || [];
-
-        const suggestions = items.slice(0, 8).map((item) => {
-          const videoId = item.videoId || item.id || "";
-
-          return {
-            id: videoId,
-            videoId,
-            title: item.title,
-            artist: item.artist || "YouTube",
-            album: "Suggested for you",
-            cover:
-              item.cover ||
-              `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
-          };
-        }).filter((track) => track.videoId);
-
-        setSuggestedTracks(suggestions);
-      } catch {
-        setSuggestedTracks([]);
+      if (!response.ok) {
+        throw new Error("Could not load suggestions.");
       }
-    }
 
-    loadSuggestions();
-  }, []);
+      const items: YouTubeItem[] = data.items || [];
+
+      const suggestions = items.slice(0, 4).map((item) => {
+        const videoId = item.videoId || item.id || "";
+
+        return {
+          id: videoId,
+          videoId,
+          title: item.title,
+          artist: item.artist || "YouTube",
+          album: "Most Popular",
+          cover:
+            item.cover ||
+            `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+        };
+      }).filter((track) => track.videoId);
+
+      setSuggestedTracks(suggestions);
+    } catch {
+      setSuggestedTracks([]);
+    }
+  }
+
+  loadSuggestions();
+}, []);
 
   useEffect(() => {
     if (!query.trim()) {
