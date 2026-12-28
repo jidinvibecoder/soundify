@@ -30,13 +30,6 @@ type YouTubeItem = {
   cover?: string;
 };
 
-const playlists = [
-  { name: "Late night thoughts", color: "linear-gradient(135deg,#57446f,#191322)", subtitle: "A little space to breathe" },
-  { name: "Focus mode", color: "linear-gradient(135deg,#285d55,#101d1a)", subtitle: "Lock in and get it done" },
-  { name: "On repeat", color: "linear-gradient(135deg,#805238,#21160f)", subtitle: "Your current favorites" },
-  { name: "Good energy", color: "linear-gradient(135deg,#8a7440,#28200f)", subtitle: "A brighter kind of day" }
-];
-
 export default function HomePage() {
   const audioRef = useRef<HTMLAudioElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -81,43 +74,42 @@ export default function HomePage() {
     return () => window.clearTimeout(timer);
   }, [notice]);
 
-
-useEffect(() => {
-  setSuggestedTracks([
-    {
-      id: "OzKMtW1P0QE",
-      videoId: "OzKMtW1P0QE",
-      title: "Ako ang Bagyo",
-      artist: "SHEAN",
-      album: "Official Music Video",
-      cover: "https://img.youtube.com/vi/OzKMtW1P0QE/hqdefault.jpg",
-    },
-    {
-      id: "9t3xxOAMh4Q",
-      videoId: "9t3xxOAMh4Q",
-      title: "'Cause You Have To",
-      artist: "LANY",
-      album: "Official Lyric Video",
-      cover: "https://img.youtube.com/vi/9t3xxOAMh4Q/hqdefault.jpg",
-    },
-    {
-      id: "8YDyhUh2xrU",
-      videoId: "8YDyhUh2xrU",
-      title: "All I Need to Hear",
-      artist: "The 1975",
-      album: "Official Video",
-      cover: "https://img.youtube.com/vi/8YDyhUh2xrU/hqdefault.jpg",
-    },
-    {
-      id: "TvnYmWpD_T8",
-      videoId: "TvnYmWpD_T8",
-      title: "Purple Rain",
-      artist: "Prince",
-      album: "Official Video",
-      cover: "https://img.youtube.com/vi/TvnYmWpD_T8/hqdefault.jpg",
-    },
-  ]);
-}, []);
+  useEffect(() => {
+    setSuggestedTracks([
+      {
+        id: "OzKMtW1P0QE",
+        videoId: "OzKMtW1P0QE",
+        title: "Ako ang Bagyo",
+        artist: "SHEAN",
+        album: "Official Music Video",
+        cover: "https://img.youtube.com/vi/OzKMtW1P0QE/hqdefault.jpg",
+      },
+      {
+        id: "9t3xxOAMh4Q",
+        videoId: "9t3xxOAMh4Q",
+        title: "'Cause You Have To",
+        artist: "LANY",
+        album: "Official Lyric Video",
+        cover: "https://img.youtube.com/vi/9t3xxOAMh4Q/hqdefault.jpg",
+      },
+      {
+        id: "8YDyhUh2xrU",
+        videoId: "8YDyhUh2xrU",
+        title: "All I Need to Hear",
+        artist: "The 1975",
+        album: "Official Video",
+        cover: "https://img.youtube.com/vi/8YDyhUh2xrU/hqdefault.jpg",
+      },
+      {
+        id: "TvnYmWpD_T8",
+        videoId: "TvnYmWpD_T8",
+        title: "Purple Rain",
+        artist: "Prince",
+        album: "Official Video",
+        cover: "https://img.youtube.com/vi/TvnYmWpD_T8/hqdefault.jpg",
+      },
+    ]);
+  }, []);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -138,9 +130,7 @@ useEffect(() => {
 
         const data = await response.json();
 
-        if (!response.ok) {
-          throw new Error("Search failed.");
-        }
+        if (!response.ok) throw new Error("Search failed.");
 
         const items: YouTubeItem[] = data.items || [];
 
@@ -155,7 +145,7 @@ useEffect(() => {
             album: item.album || "YouTube Music",
             cover:
               item.cover ||
-              `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`
+              `https://img.youtube.com/vi/${videoId}/hqdefault.jpg`,
           };
         }).filter((track) => track.videoId);
 
@@ -182,9 +172,21 @@ useEffect(() => {
     audio.volume = muted ? 0 : volume;
   }, [volume, muted]);
 
-  const displayedTracks = query.trim()
-    ? searchResults
-    : tracks;
+  const allKnownTracks = [
+    ...tracks,
+    ...suggestedTracks,
+    ...searchResults,
+  ];
+
+  const uniqueTracks = Array.from(
+    new Map(allKnownTracks.map((track) => [track.id, track])).values()
+  );
+
+  const likedTracks = uniqueTracks.filter((track) =>
+    liked.includes(track.id)
+  );
+
+  const displayedTracks = query.trim() ? searchResults : tracks;
 
   const filtered = displayedTracks.filter((track) =>
     `${track.title} ${track.artist} ${track.album}`
@@ -235,9 +237,7 @@ useEffect(() => {
   }
 
   function moveTrack(direction: number) {
-    const list = query.trim()
-      ? searchResults
-      : tracks;
+    const list = query.trim() ? searchResults : tracks;
 
     if (!list.length || !current) return;
 
@@ -263,8 +263,9 @@ useEffect(() => {
       title: file.name.replace(/\.[^/.]+$/, ""),
       artist: "Your uploads",
       album: "Local library",
-      cover: "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500",
-      src
+      cover:
+        "https://images.unsplash.com/photo-1511379938547-c1f69419868d?w=500",
+      src,
     };
 
     setTracks((old) => [track, ...old]);
@@ -281,8 +282,8 @@ useEffect(() => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
       options: {
-        redirectTo: `${window.location.origin}/`
-      }
+        redirectTo: `${window.location.origin}/`,
+      },
     });
 
     if (error) setNotice(error.message);
@@ -295,10 +296,18 @@ useEffect(() => {
   }
 
   function toggleLike(track: Track) {
+    const isLiked = liked.includes(track.id);
+
     setLiked((old) =>
-      old.includes(track.id)
+      isLiked
         ? old.filter((id) => id !== track.id)
         : [...old, track.id]
+    );
+
+    setNotice(
+      isLiked
+        ? `Removed ${track.title} from Your Library.`
+        : `Added ${track.title} to Your Library.`
     );
   }
 
@@ -336,6 +345,7 @@ useEffect(() => {
           <span>
             <Library size={19} /> Your library
           </span>
+
           <button
             className="icon-button"
             aria-label="Upload music"
@@ -345,40 +355,48 @@ useEffect(() => {
           </button>
         </div>
 
-        <div className="library-note">
-          <strong>Make it yours</strong>
-          <span>
-            Add audio files from your device to build your own collection.
-          </span>
-          <button
-            className="small-pill"
-            onClick={() => fileRef.current?.click()}
-          >
-            <Upload size={14} /> Add music
-          </button>
-        </div>
-
         <div className="side-playlists">
-          {playlists.map((playlist) => (
-            <button
-              className="side-playlist"
-              key={playlist.name}
-              onClick={() =>
-                setNotice(`${playlist.name} is ready for your music.`)
-              }
-            >
-              <span
-                className="mini-cover"
-                style={{ background: playlist.color }}
-              >
-                <Music2 size={17} />
-              </span>
+          {likedTracks.length > 0 ? (
+            likedTracks.map((track) => (
+              <div className="side-playlist" key={track.id}>
+                <button
+                  className="mini-cover-button"
+                  onClick={() => void playTrack(track)}
+                  aria-label={`Play ${track.title}`}
+                >
+                  <img
+                    className="mini-cover"
+                    src={track.cover}
+                    alt=""
+                  />
+                </button>
+
+                <button
+                  className="side-track-info"
+                  onClick={() => void playTrack(track)}
+                >
+                  <b>{track.title}</b>
+                  <small>{track.artist}</small>
+                </button>
+
+                <button
+                  className="side-unlike"
+                  aria-label={`Remove ${track.title} from library`}
+                  onClick={() => toggleLike(track)}
+                >
+                  <Heart size={15} fill="currentColor" />
+                </button>
+              </div>
+            ))
+          ) : (
+            <div className="empty-library">
+              <Heart size={22} />
+              <strong>No liked songs yet</strong>
               <span>
-                <b>{playlist.name}</b>
-                <small>Playlist · Soundify</small>
+                Tap the heart on any song to add it here.
               </span>
-            </button>
-          ))}
+            </div>
+          )}
         </div>
 
         <div className="sidebar-foot">
@@ -471,7 +489,7 @@ useEffect(() => {
           <section className="section-block" id="suggested">
             <div className="section-title">
               <div>
-                <p className="eyebrow">DISCOVER SOMETHING NEW</p>
+                <p className="eyebrow">YOUR SELECTED TRACKS</p>
                 <h2>Suggested music</h2>
               </div>
               <span className="track-count">
@@ -481,27 +499,39 @@ useEffect(() => {
 
             <div className="mood-grid">
               {suggestedTracks.map((track) => (
-                <button
-                  className="mood-card"
-                  key={track.id}
-                  onClick={() => void playTrack(track)}
-                >
-                  <span className="mood-art">
-                    <img src={track.cover} alt="" />
-                    <span className="suggested-play">
-                      <Play size={23} fill="currentColor" />
+                <div className="mood-card" key={track.id}>
+                  <button
+                    className="suggested-song-button"
+                    onClick={() => void playTrack(track)}
+                  >
+                    <span className="mood-art">
+                      <img src={track.cover} alt="" />
+                      <span className="suggested-play">
+                        <Play size={23} fill="currentColor" />
+                      </span>
                     </span>
-                  </span>
-                  <b>{track.title}</b>
-                  <small>{track.artist}</small>
-                </button>
-              ))}
+                    <b>{track.title}</b>
+                    <small>{track.artist}</small>
+                  </button>
 
-              {suggestedTracks.length === 0 && (
-                <div className="empty-state">
-                  Loading suggested music...
+                  <button
+                    className={`like-button ${
+                      liked.includes(track.id) ? "liked" : ""
+                    }`}
+                    aria-label={`Like ${track.title}`}
+                    onClick={() => toggleLike(track)}
+                  >
+                    <Heart
+                      size={17}
+                      fill={
+                        liked.includes(track.id)
+                          ? "currentColor"
+                          : "none"
+                      }
+                    />
+                  </button>
                 </div>
-              )}
+              ))}
             </div>
           </section>
 
@@ -556,7 +586,7 @@ useEffect(() => {
                     className={`like-button ${
                       liked.includes(track.id) ? "liked" : ""
                     }`}
-                    aria-label="Like track"
+                    aria-label={`Like ${track.title}`}
                     onClick={() => toggleLike(track)}
                   >
                     <Heart
@@ -587,13 +617,13 @@ useEffect(() => {
                 <div className="empty-state">
                   {query
                     ? "No songs found. Try another search."
-                    : "Your library is empty. Search for music or upload an audio file."}
+                    : "Your listening room is empty. Search for music or upload an audio file."}
                 </div>
               )}
             </div>
 
             <p className="source-note">
-              Search for your favorite music or add audio files from your device.
+              Search for your favorite music or upload audio files from your device.
             </p>
           </section>
 
@@ -616,6 +646,7 @@ useEffect(() => {
                   allowFullScreen
                 />
               </div>
+
               <p className="source-note">
                 Playback is provided by YouTube's official embedded player.
               </p>
